@@ -281,4 +281,5 @@ def render_bank_soc():
                 if lcol2.button("Unlock", key=f"unlock_{uname}", use_container_width=True):
                     acc["locked_until"] = None
                     acc["failed_attempts"] = 0
-                    acc["
+                    acc["last_action_summary"] = f"Approved ₹{tx['amount']:,.0f}"
+                    add_log(tx["user"], tx["method"], tx["amount"], "APPROVED & SETTLED", f"To {tx['recipient']}")
