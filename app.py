@@ -22,7 +22,7 @@ def get_shared_bank_state():
                 "balance": 75000.0,
                 "pin": "4321",
                 "cvv": "319",
-                "password": "123PrithviRAJ",
+                "password": "123Prithviraj",
                 "failed_attempts": 0,
                 "locked_until": None,
                 "last_active_time": None,
@@ -45,10 +45,7 @@ def get_shared_bank_state():
 
 state = get_shared_bank_state()
 
-# Bank SOC Admin Passcode
-SOC_ADMIN_PASSCODE = "F13ld_pr0j3ct"
-
-# Read URL parameter (default = Customer Banking App, ?site=bank = Bank SOC)
+SOC_ADMIN_PASSCODE = "F13ld_pr0ject"
 current_site = st.query_params.get("site", "user").lower()
 
 if current_site == "bank":
@@ -56,7 +53,6 @@ if current_site == "bank":
 else:
     st.set_page_config(page_title="SecurePay | Personal Banking", page_icon="📱", layout="centered")
 
-# Helper: Check 7-day lockout status
 def check_lock_status(acc):
     if acc["locked_until"] is not None:
         if datetime.now() < acc["locked_until"]:
@@ -66,13 +62,11 @@ def check_lock_status(acc):
             acc["failed_attempts"] = 0
     return False, None
 
-# Helper: Check if user is actively transacting right now (within last 25 seconds)
 def is_user_currently_transacting(acc):
     if acc["last_active_time"] is None:
         return False
     return (datetime.now() - acc["last_active_time"]).total_seconds() <= 25
 
-# Helper: Record audit log
 def add_log(user, method, amount, status, details):
     state["logs"].insert(0, {
         "Time": datetime.now().strftime("%H:%M:%S"),
@@ -83,9 +77,6 @@ def add_log(user, method, amount, status, details):
         "Details": details
     })
 
-# ---------------------------------------------------------
-# SITE 1: SHARED CUSTOMER BANKING PORTAL (Victim & Hacker)
-# ---------------------------------------------------------
 def render_user_portal():
     top_col1, top_col2 = st.columns([4, 1])
     with top_col1:
@@ -160,7 +151,7 @@ def render_user_portal():
                     if auth_passed:
                         account["failed_attempts"] = 0
                         tx_id = f"TXN-{1000 + len(state['logs']) + 1}"
-                        account["last_action_summary"] = f"Paying ₹{amount:,.0f} ({auth_method[:6]})"
+                        account["last_action_summary"] = f"Paying ₹{amount:,.0f}"
                         state["pending_approvals"].append({
                             "tx_id": tx_id,
                             "user": selected_user,
@@ -185,101 +176,10 @@ def render_user_portal():
                             add_log(selected_user, auth_method, amount, "FAILED AUTH", f"{remaining_tries} attempts left")
                             st.error(f"❌ Authentication Failed! Only **{remaining_tries}** attempts remaining before a 7-day lockout.")
 
-# ---------------------------------------------------------
-# SITE 2: SECURED BANK SOC & MASTER COMMAND CENTER
-# ---------------------------------------------------------
 def render_bank_soc():
     if "soc_authenticated" not in st.session_state:
         st.session_state.soc_authenticated = False
 
     if not st.session_state.soc_authenticated:
         st.title("🛡️ SecurePay Bank SOC — Restricted Access")
-        st.warning("Authorized Security Operations Center (SOC) Personnel Only. Unauthorized access attempts are blocked.")
-        with st.form("soc_login_form"):
-            passcode = st.text_input("Enter Bank SOC Admin Passcode", type="password")
-            if st.form_submit_button("Authenticate SOC Session"):
-                if passcode == SOC_ADMIN_PASSCODE:
-                    st.session_state.soc_authenticated = True
-                    st.rerun()
-                else:
-                    add_log("SYSTEM-SOC", "Admin Portal", 0, "INTRUSION BLOCKED", "Invalid SOC Passcode")
-                    st.error("🚫 Access Denied: Invalid SOC Admin Passcode.")
-        return
-
-    h_col1, h_col2, h_col3 = st.columns([5, 1, 1])
-    with h_col1:
-        st.title("🛡️ Bank SOC & Master Command Center")
-    with h_col2:
-        st.write("")
-        if st.button("🔄 Refresh Live Feed", use_container_width=True):
-            st.rerun()
-    with h_col3:
-        st.write("")
-        if st.button("♻️ Reset Demo", use_container_width=True):
-            for acc in state["accounts"].values():
-                acc["failed_attempts"] = 0
-                acc["locked_until"] = None
-                acc["last_active_time"] = None
-                acc["last_action_summary"] = "Idle"
-            state["pending_approvals"].clear()
-            state["logs"].clear()
-            st.rerun()
-
-    st.divider()
-
-    bank_area, user_terminals_area = st.columns([3, 1], gap="large")
-
-    with bank_area:
-        pending_list = [tx for tx in state["pending_approvals"] if tx["status"] == "Pending"]
-        locked_count = sum(1 for acc in state["accounts"].values() if check_lock_status(acc)[0])
-
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Pending Permissions", len(pending_list))
-        m2.metric("Locked Accounts (7d)", locked_count)
-        m3.metric("Total Audited Events", len(state["logs"]))
-
-        st.subheader("🚦 Live Transaction Permission Queue")
-        if not pending_list:
-            st.info("No transactions currently waiting for bank authorization.")
-        else:
-            for tx in pending_list:
-                with st.container(border=True):
-                    c1, c2, c3 = st.columns([3, 1, 1])
-                    with c1:
-                        st.markdown(
-                            f"**{tx['tx_id']}** | Account: **{tx['user']}**  \n"
-                            f"Amount: **₹{tx['amount']:,.2f}** $\\rightarrow$ Recipient: `{tx['recipient']}`  \n"
-                            f"Method: `{tx['method']}` | Time: `{tx['time']}`"
-                        )
-                    with c2:
-                        if st.button("✅ Allow", key=f"allow_{tx['tx_id']}", use_container_width=True):
-                            acc = state["accounts"][tx["user"]]
-                            if acc["balance"] >= tx["amount"]:
-                                acc["balance"] -= tx["amount"]
-                                tx["status"] = "Approved"
-                                acc["last_action_summary"] = f"Approved ₹{tx['amount']:,.0f}"
-                                add_log(tx["user"], tx["method"], tx["amount"], "APPROVED & SETTLED", f"To {tx['recipient']}")
-                                st.rerun()
-                    with c3:
-                        if st.button("🚫 Block (7d Lock)", key=f"block_{tx['tx_id']}", use_container_width=True):
-                            acc = state["accounts"][tx["user"]]
-                            tx["status"] = "Blocked"
-                            acc["locked_until"] = datetime.now() + timedelta(days=7)
-                            acc["last_action_summary"] = "Blocked by Bank (7d)"
-                            add_log(tx["user"], tx["method"], tx["amount"], "BLOCKED & LOCKED (7D)", "Flagged malicious by SOC")
-                            st.rerun()
-
-        st.subheader("🔒 7-Day Account Lockout & Security Status")
-        for uname, acc in state["accounts"].items():
-            is_locked, rem = check_lock_status(acc)
-            if is_locked:
-                days = rem.days
-                hours, r = divmod(rem.seconds, 3600)
-                mins, _ = divmod(r, 60)
-                lcol1, lcol2 = st.columns([4, 1])
-                lcol1.error(f"**{uname}** — LOCKED ({days}d {hours}h {mins}m remaining) | Failed Attempts: {acc['failed_attempts']}/5")
-                if lcol2.button("Unlock", key=f"unlock_{uname}", use_container_width=True):
-                    acc["locked_until"] = None
-                    acc["failed_attempts"] = 0
-                    acc["last_action_summary"] = f"Approved ₹{tx['amount']:,.0f}"
-                    add_log(tx["user"], tx["method"], tx["amount"], "APPROVED & SETTLED", f"To {tx['recipient']}")
+        st.warning("
