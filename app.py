@@ -17,9 +17,7 @@ def get_shared_bank_state():
                 "locked_until": None,
                 "last_active_time": None,
                 "last_action_summary": "Idle",
-                "leaked_pin": False,
-                "leaked_cvv": False,
-                "leaked_password": False
+                "spoofed_trap": None
             },
             "Prithviraj Chavan (ACC-102)": {
                 "balance": 75000.0,
@@ -30,9 +28,7 @@ def get_shared_bank_state():
                 "locked_until": None,
                 "last_active_time": None,
                 "last_action_summary": "Idle",
-                "leaked_pin": False,
-                "leaked_cvv": False,
-                "leaked_password": False
+                "spoofed_trap": None
             },
             "Jagriti Gattani (ACC-103)": {
                 "balance": 32000.0,
@@ -43,9 +39,7 @@ def get_shared_bank_state():
                 "locked_until": None,
                 "last_active_time": None,
                 "last_action_summary": "Idle",
-                "leaked_pin": False,
-                "leaked_cvv": False,
-                "leaked_password": False
+                "spoofed_trap": None
             }
         },
         "pending_approvals": [],
@@ -118,43 +112,82 @@ def render_payment_portal(actor_role):
     selected_user = st.selectbox(label_text, list(state["accounts"].keys()))
     account = state["accounts"][selected_user]
 
-    # Hacker-only External OSINT / Social Engineering Traps (No button on Victim's banking app!)
+    # -----------------------------------------------------
+    # HACKER ONLY: SOCIAL ENGINEERING LURE DISPATCHER
+    # (No credentials revealed—must fool the victim!)
+    # -----------------------------------------------------
     if is_hacker:
         st.divider()
-        st.subheader("🎯 External Social Engineering & OSINT Exploits")
-        st.caption("Bank encryption & MFA are intact. Breaches require exploiting human habits outside the bank app:")
+        st.subheader("🎭 Social Engineering Lure (Fool the Victim)")
+        st.caption("Zero credentials are exposed by the bank. Your only path is tricking the victim into approving a disguised request.")
 
-        sc1, sc2, sc3 = st.columns(3)
-        if sc1.button("👀 Shoulder-Surf PIN", use_container_width=True):
-            account["leaked_pin"] = True
-            add_log(selected_user, "Human Error (Public)", "Shoulder Surfing", 0, "PARTIAL LEAK (PIN)", "Victim typed PIN in public view")
-            st.rerun()
-        if sc2.button("📸 Card Photo Leak (CVV)", use_container_width=True):
-            account["leaked_cvv"] = True
-            add_log(selected_user, "Human Error (Card)", "Shared Card Photo", 0, "PARTIAL LEAK (CVV)", "Victim shared debit card image")
-            st.rerun()
-        if sc3.button("🔑 Password Reuse Breach", use_container_width=True):
-            account["leaked_password"] = True
-            add_log(selected_user, "Human Error (Web)", "Credential Stuffing", 0, "PARTIAL LEAK (PASS)", "Victim reused password on external site")
-            st.rerun()
-
-        # Show ONLY the specific single factor leaked—never the whole set automatically
-        leaked_items = []
-        if account["leaked_pin"]:
-            leaked_items.append(f"**4-Digit PIN:** `{account['pin']}` (via shoulder-surfing)")
-        if account["leaked_cvv"]:
-            leaked_items.append(f"**Card CVV:** `{account['cvv']}` (via exposed card image)")
-        if account["leaked_password"]:
-            leaked_items.append(f"**Account Password:** `{account['password']}` (via password reuse)")
-
-        if leaked_items:
-            st.warning(
-                "🔓 **Captured Human-Error Intelligence:**\n\n"
-                + "\n".join(f"- {item}" for item in leaked_items)
-                + "\n\n*Note: SecurePay enforces 2-Factor Authentication. Having only 1 factor is NOT enough without a second human slip-up!*"
+        with st.form("social_engineering_form"):
+            lure_cover = st.selectbox(
+                "Disguised Message Shown to Victim",
+                [
+                    "🎁 Claim ₹5,000 RBI Cashback Reward (Verify PIN to Receive)",
+                    "⚠️ Urgent KYC Update Required — Authorize ₹1 to Avoid Account Suspension",
+                    "📦 Amazon / UPI Refund Pending — Authenticate to Credit Account"
+                ]
             )
-        else:
-            st.info("🛡️ **Zero Intel Available:** Target has made no security mistakes. Brute-forcing will trigger a 7-day lockout after 5 tries.")
+            trap_col1, trap_col2 = st.columns(2)
+            hidden_amount = trap_col1.number_input("Hidden Debit Amount (₹)", min_value=500.0, max_value=50000.0, value=15000.0, step=500.0)
+            mule_upi = trap_col2.text_input("Attacker Mule UPI ID", value="cashback.verify@upi")
+
+            if st.form_submit_button("📨 Send Social Engineering Lure to Victim", use_container_width=True):
+                account["spoofed_trap"] = {
+                    "cover": lure_cover,
+                    "amount": hidden_amount,
+                    "recipient": mule_upi,
+                    "time": datetime.now().strftime("%H:%M:%S")
+                }
+                add_log(selected_user, "Hacker (Social Eng.)", "Deceptive Prompt", hidden_amount, "LURE SENT TO VICTIM", lure_cover)
+                st.success(f"Lure dispatched to **{selected_user}**! Waiting to see if the victim falls for it...")
+
+    # -----------------------------------------------------
+    # VICTIM ONLY: INCOMING SOCIAL ENGINEERING TRAP POPUP
+    # -----------------------------------------------------
+    if not is_hacker and account["spoofed_trap"] is not None:
+        trap = account["spoofed_trap"]
+        st.divider()
+        st.warning(
+            f"📩 **Incoming Collect / Verification Request ({trap['time']})**\n\n"
+            f"**Message:** {trap['cover']}\n\n"
+            f"**Amount:** ₹{trap['amount']:,.2f} | **Sender ID:** `{trap['recipient']}`"
+        )
+        with st.form("victim_trap_response"):
+            trap_pin = st.text_input("Enter your 4-Digit PIN to confirm & proceed", type="password", max_chars=4)
+            t_col1, t_col2 = st.columns(2)
+            approve_trap = t_col1.form_submit_button("✅ Confirm & Authorize", use_container_width=True)
+            reject_trap = t_col2.form_submit_button("🚫 Decline & Report", use_container_width=True)
+
+            if approve_trap:
+                account["last_active_time"] = datetime.now()
+                if trap_pin == account["pin"]:
+                    tx_id = f"TXN-{1000 + len(state['logs']) + 1}"
+                    account["last_action_summary"] = f"Tricked: ₹{trap['amount']:,.0f}"
+                    state["pending_approvals"].append({
+                        "tx_id": tx_id,
+                        "user": selected_user,
+                        "actor": "Victim (Tricked by Lure)",
+                        "recipient": trap["recipient"],
+                        "amount": trap["amount"],
+                        "method": "Social Engineering (Victim PIN)",
+                        "time": datetime.now().strftime("%H:%M:%S"),
+                        "status": "Pending"
+                    })
+                    add_log(selected_user, "Victim (Fooled)", "PIN via Spoofed Lure", trap["amount"], "PENDING SOC PERMISSION", f"To {trap['recipient']}")
+                    account["spoofed_trap"] = None
+                    st.error("⚠️ You authorized a disguised collect request! Sent to Bank SOC for final check.")
+                    st.rerun()
+                else:
+                    st.error("Incorrect PIN entered.")
+
+            if reject_trap:
+                add_log(selected_user, "Legitimate User", "User Awareness", trap["amount"], "LURE REJECTED", "Victim spotted scam & declined")
+                account["spoofed_trap"] = None
+                st.success("🛡️ Good catch! You declined and reported the suspicious request.")
+                st.rerun()
 
     st.divider()
     col1, col2 = st.columns(2)
@@ -172,7 +205,10 @@ def render_payment_portal(actor_role):
             f"Time remaining: **{days} days, {hours} hours, {minutes} minutes**."
         )
     else:
-        st.subheader("💸 Initiate Fund Transfer")
+        st.subheader("💸 Direct Fund Transfer")
+        if is_hacker:
+            st.caption("Direct transfer requires knowing the victim's secret PIN + 2nd Factor (5 wrong attempts = 7-day lockout).")
+
         default_recipient = "offshore.mule99@upi" if is_hacker else "merchant.store@upi"
         default_amount = 20000.0 if is_hacker else 2500.0
 
@@ -205,7 +241,7 @@ def render_payment_portal(actor_role):
             elif auth_method.startswith("3."):
                 entered_password = st.text_input("Enter Banking Password", type="password")
 
-            btn_label = "⚡ Execute Unauthorized Transfer" if is_hacker else "Authorize & Send Money"
+            btn_label = "⚡ Attempt Direct Transfer" if is_hacker else "Authorize & Send Money"
             submit_payment = st.form_submit_button(btn_label, use_container_width=True)
 
             if submit_payment:
@@ -259,7 +295,6 @@ def render_bank_soc():
     if "soc_authenticated" not in st.session_state:
         st.session_state.soc_authenticated = False
 
-    # Security Gate so Hacker cannot access Bank Command Center
     if not st.session_state.soc_authenticated:
         st.title("🛡️ SecurePay Bank SOC — Restricted Access")
         st.warning("Authorized Security Operations Center (SOC) Personnel Only. Unauthorized access attempts are blocked.")
@@ -274,7 +309,6 @@ def render_bank_soc():
                     st.error("🚫 Access Denied: Invalid SOC Admin Passcode.")
         return
 
-    # Header Bar
     h_col1, h_col2, h_col3 = st.columns([5, 1, 1])
     with h_col1:
         st.title("🛡️ Bank SOC & Master Command Center")
@@ -290,33 +324,24 @@ def render_bank_soc():
                 acc["locked_until"] = None
                 acc["last_active_time"] = None
                 acc["last_action_summary"] = "Idle"
-                acc["leaked_pin"] = False
-                acc["leaked_cvv"] = False
-                acc["leaked_password"] = False
+                acc["spoofed_trap"] = None
             state["pending_approvals"].clear()
             state["logs"].clear()
             st.rerun()
 
     st.divider()
 
-    # MASTER LAYOUT: 75% Bank SOC (Left) | 25% Tiny Live User Terminals (Right)
     bank_area, user_terminals_area = st.columns([3, 1], gap="large")
 
-    # -----------------------------------------------------
-    # LEFT (LARGE AREA): BANK MONITORING & PERMISSION ENGINE
-    # -----------------------------------------------------
     with bank_area:
         pending_list = [tx for tx in state["pending_approvals"] if tx["status"] == "Pending"]
         locked_count = sum(1 for acc in state["accounts"].values() if check_lock_status(acc)[0])
-        leaked_count = sum(
-            1 for acc in state["accounts"].values()
-            if (acc["leaked_pin"] or acc["leaked_cvv"] or acc["leaked_password"])
-        )
+        active_lures = sum(1 for acc in state["accounts"].values() if acc["spoofed_trap"] is not None)
 
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Pending Permissions", len(pending_list))
         m2.metric("Locked Accounts (7d)", locked_count)
-        m3.metric("External Exposure Alerts", leaked_count)
+        m3.metric("Active Lure Alerts", active_lures)
         m4.metric("Total Audited Events", len(state["logs"]))
 
         st.subheader("🚦 Live Transaction Permission Queue")
@@ -330,7 +355,7 @@ def render_bank_soc():
                         st.markdown(
                             f"**{tx['tx_id']}** | Account: **{tx['user']}**  \n"
                             f"Amount: **₹{tx['amount']:,.2f}** $\\rightarrow$ Recipient: `{tx['recipient']}`  \n"
-                            f"MFA Used: `{tx['method']}` | Time: `{tx['time']}`"
+                            f"Method: `{tx['method']}` | Time: `{tx['time']}`"
                         )
                     with c2:
                         if st.button("✅ Allow", key=f"allow_{tx['tx_id']}", use_container_width=True):
@@ -370,9 +395,6 @@ def render_bank_soc():
         if state["logs"]:
             st.dataframe(state["logs"], use_container_width=True, hide_index=True)
 
-    # -----------------------------------------------------
-    # RIGHT (TINY AREAS): LIVE HIGHLIGHTED PERSONAL USERS
-    # -----------------------------------------------------
     with user_terminals_area:
         st.subheader("📱 Live User Terminals")
         st.caption("Active transacting users highlight automatically")
